@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Kids - Aprender & Brincar</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="aplle-mobile-web-app-capable"content="yes">
+    <script>
+    if ("serviceWorker" in navigator) {navigator.serviceWorker.register("sw.js");}</script>
+    <script src="https://cdnjs.cloudflare.com"></script>
+    <style>
+        body { margin: 0; padding: 0; overflow: hidden; background: #f0f9ff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+<script>
+// --- VARIÁVEIS GLOBAIS ---
+let num1, num2, answer, nivel = 1, stars = 0, goal = 5;
+let gameMode = "MATH"; // MATH ou MINI_GAME
+let feedback = "", avisoDicaAlpha = 0, mostrarDica = false, dicasRestantes = 4;
+let trofeusConcluidos = 0, brilhoAlpha = 0, corBrilho;
+let particles = [], bubbles = [], confetes = [];
+let gameTimer = 0, gameDuration = 600;
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  generateProblem();
+  corBrilho = color(255, 255, 255, 0);
+}
+
+function draw() {
+  background(240, 249, 255);
+
+  if (gameMode === "MATH") {
+    drawMathLesson();
+  } else if (gameMode === "MINI_GAME") {
+    drawBubbleGame();
+  }
+
+  // Efeito de Flash (Moldura de Sucesso)
+  if (brilhoAlpha > 0) {
+    noFill();
+    strokeWeight(30);
+    stroke(red(corBrilho), green(corBrilho), blue(corBrilho), brilhoAlpha);
+    rect(0, 0, width, height);
+    brilhoAlpha -= 3;
+  }
+
+  // Atualiza Partículas e Confetes
+  updateEffects();
+}
+
+// --- LÓGICA DE MATEMÁTICA ---
+function drawMathLesson() {
+  // Barra de Progresso
+  let progressWidth = map(stars, 0, goal, 0, width * 0.8);
+  fill(220); noStroke();
+  rect(width * 0.1, 40, width * 0.8, 15, 10);
+  fill(255, 204, 0);
+  rect(width * 0.1, 40, progressWidth, 15, 10);
+
+  // Nível e Dicas
+  fill(100); textSize(20); textAlign(LEFT);
+  text("Nível: " + nivel, 30, 80);
+  drawHintButton();
+
+  // Problema Visual
+  for (let i = 0; i < num1; i++) {
+    let x = width * 0.3 + (i * 65);
+    let y = height * 0.4;
+    drawObject(x, y, '#ff6b6b', i + 1);
+  }
+  
+  fill(80); textSize(60); textAlign(CENTER);
+  text("+", width * 0.5, height * 0.42);
+
+  for (let i = 0; i < num2; i++) {
+    let x = width * 0.6 + (i * 65);
+    let y = height * 0.4;
+    drawObject(x, y, '#4ecdc4', i + 1);
+  }
+
+  // Textos Centrais
+  fill(50); textSize(35);
+  text("Quantos são ao todo?", width / 2, height * 0.15);
+  fill(0, 150, 0); textSize(45);
+  text(feedback, width / 2, height * 0.75);
+
+  // Aviso de Dicas
+  if (avisoDicaAlpha > 0) {
+    fill(255, 100, 100, avisoDicaAlpha);
+    textSize(18);
+    text("Dicas acabaram! Complete o nível para recarregar. ✨", width/2, 110);
+    avisoDicaAlpha -= 2;
+  }
+
+  desenharEstanteTrofeus();
+}
+
+// --- MINI GAME: ESTOURA BOLHAS ---
+function drawBubbleGame() {
+  background(200, 230, 255);
+  fill(0, 100, 200); textSize(30); textAlign(CENTER);
+  text("Hora de relaxar! Estoure as bolhas", width/2, 100);
+
+  // Temporizador visual
+  gameTimer++;
+  let tWidth = map(gameTimer, 0, gameDuration, width * 0.8, 0);
+  fill(100, 200, 100, 150);
+  rect(width * 0.1, height - 40, tWidth, 12, 6);
+
+  if (frameCount % 25 === 0 && bubbles.length < 12) {
+    bubbles.push({ x: random(50, width-50), y: height + 50, size: random(50, 90), speed: random(1.5, 3.5) });
+  }
+
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    let b = bubbles[i]; b.y -= b.speed;
+    fill(255, 255, 255, 120); stroke(255); strokeWeight(2);
+    ellipse(b.x, b.y, b.size);
+    if (b.y < -100) bubbles.splice(i, 1);
+  }
+
+  if (gameTimer >= gameDuration) transitionBackToMath();
+}
+
+// --- INTERAÇÕES ---
+function keyPressed() {
+  if (gameMode === "MATH") {
+    if (key === String(answer)) {
+      stars++;
+      feedback = "Incrível! 🎉";
+      spawnParticles(width/2, height/2);
+      if (stars >= goal) { gameMode = "MINI_GAME"; gameTimer = 0; }
+      else { setTimeout(generateProblem, 1500); }
+    } else if (keyCode >= 48 && keyCode <= 57) {
+      feedback = "Conte com calma! ✨";
+    }
+  }
+}
+
+function mousePressed() {
+  // Botão Dica
+  if (gameMode === "MATH") {
+    if (mouseX > width - 130 && mouseX < width - 20 && mouseY > 40 && mouseY < 90) {
+      if (dicasRestantes > 0) { mostrarDica = !mostrarDica; if(mostrarDica) dicasRestantes--; }
+      else if (!mostrarDica) avisoDicaAlpha = 255;
+    }
+  }
+  // Estourar Bolhas
+  if (gameMode === "MINI_GAME") {
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      let b = bubbles[i];
+      if (dist(mouseX, mouseY, b.x, b.y) < b.size/2) {
+        spawnParticles(b.x, b.y);
+        bubbles.splice(i, 1);
+      }
+    }
+  }
+}
+
+// --- FUNÇÕES DE APOIO ---
+function generateProblem() {
+  let limite = 4 + nivel;
+  num1 = floor(random(1, limite));
+  num2 = floor(random(1, limite));
+  answer = num1 + num2;
+  feedback = ""; mostrarDica = false;
+}
+
+function transitionBackToMath() {
+  trofeusConcluidos++;
+  nivel++;
+  dicasRestantes = 4;
+  gameMode = "MATH";
+  stars = 0;
+  bubbles = [];
+  
+  // Flash de conquista
+  if (trofeusConcluidos % 3 === 0) {
+    brilhoAlpha = 220;
+    corBrilho = trofeusConcluidos < 6 ? color(192) : (trofeusConcluidos < 9 ? color(255,215,0) : color(173,216,230));
+  }
+
+  for (let i = 0; i < 50; i++) confetes.push(new Confete());
+  generateProblem();
+}
+
+function drawObject(x, y, col, val) {
+  fill(col); noStroke();
+  ellipse(x, y, 55, 55);
+  fill(255, 80); ellipse(x - 12, y - 12, 18, 18);
+  if (mostrarDica) {
+    fill(255); textAlign(CENTER, CENTER); textSize(20);
+    text(val, x, y + 2);
+  }
+}
+
+function drawHintButton() {
+  let bx = width - 130, by = 40;
+  fill(dicasRestantes > 0 ? (mostrarDica ? '#ffd32a' : 255) : 220);
+  stroke('#ffa801'); strokeWeight(3);
+  rect(bx, by, 110, 45, 12);
+  noStroke(); fill(50); textAlign(CENTER, CENTER);
+  text("DICA: " + dicasRestantes, bx + 55, by + 22);
+}
+
+function desenharEstanteTrofeus() {
+  let px = 40, py = height - 50;
+  fill(100); textSize(14); textAlign(LEFT);
+  text("COLEÇÃO:", px, py - 30);
+  for (let i = 0; i < trofeusConcluidos; i++) {
+    push(); translate(px + (i * 35), py);
+    let c = i < 3 ? color(184,115,51) : (i < 6 ? color(192) : color(255,215,0));
+    fill(c); rect(0, 0, 18, 12, 2); rect(0, 8, 8, 4); triangle(-10, -8, 10, -8, 0, 4);
+    pop();
+  }
+}
+
+// --- SISTEMA DE EFEITOS (Partículas/Confetes) ---
+function spawnParticles(x, y) {
+  for (let i = 0; i < 15; i++) particles.push(new Particle(x, y));
+}
+
+function updateEffects() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update(); particles[i].show();
+    if (particles[i].alpha <= 0) particles.splice(i, 1);
+  }
+  for (let i = confetes.length - 1; i >= 0; i--) {
+    confetes[i].update(); confetes[i].show();
+    if (confetes[i].y > class Particle {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.vx = random(-4, 4); this.vy = random(-4, 4);
+    this.alpha = 255;
+  }
+  update() { this.x += this.vx; this.y += this.vy; this.alpha -= 8; }
+  show() { noStroke(); fill(255, 204, 0, this.alpha); ellipse(this.x, this.y, 8); }
+}
+
+class Confete {
+  constructor() {
+    this.x = random(width); this.y = random(-100, -10);
+    this.size = random(8, 14); this.col = color(random(255), random(255), random(255));
+    this.speed = random(2, 5); this.angle = random(TWO_PI);
+  }
+  update() { this.y += this.speed; this.x += sin(this.y * 0.05); this.angle += 0.1; }
+  show() {
+    push(); translate(this.x, this.y); rotate(this.angle);
+    fill(this.col); noStroke(); rect(0, 0, this.size, this.size/2);
+    pop();
+  }
+}
+
+function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
